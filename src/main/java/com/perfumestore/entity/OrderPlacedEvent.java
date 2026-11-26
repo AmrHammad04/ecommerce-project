@@ -19,6 +19,24 @@ public class OrderPlacedEvent extends BaseEntity {
     @Column(name = "occurred_at", nullable = false, updatable = false)
     private Instant occurredAt;
 
+    @Column(name = "delivered_at")
+    private Instant deliveredAt;
+
+    @Column(name = "next_attempt_at")
+    private Instant nextAttemptAt;
+
+    public Long getOrderId() {
+        return orderId;
+    }
+
+    public String getRecipientEmail() {
+        return recipientEmail;
+    }
+
+    public Instant getOccurredAt() {
+        return occurredAt;
+    }
+
     protected OrderPlacedEvent() {
     }
 
