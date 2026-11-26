@@ -113,7 +113,7 @@ class StoreIntegrationTests {
             Objects.requireNonNull(cacheManager.getCache(cacheName)).clear();
         }
 
-        for (String table : List.of("reviews", "order_items", "orders",
+        for (String table : List.of("reviews", "order_placed_outbox", "order_items", "orders",
                 "cart_items", "carts", "product_categories", "products",
                 "categories", "users")) {
             jdbc.update("DELETE FROM " + table);
@@ -498,6 +498,10 @@ class StoreIntegrationTests {
                 .andExpect(jsonPath("$.totalAmount").value(160.5))
                 .andExpect(jsonPath("$.createdAt").isNotEmpty())
                 .andReturn();
+        assertEquals(1, count("order_placed_outbox"));
+        assertEquals(ALICE, jdbc.queryForObject(
+                "SELECT recipient_email FROM order_placed_outbox WHERE order_id = ?",
+                String.class, id(result)));
         assertEquals(8, stock(cedarId));
         assertEquals(3, stock(citrusId));
         getAs("/api/cart", ALICE).andExpect(jsonPath("$.items", hasSize(0)));
@@ -568,6 +572,22 @@ class StoreIntegrationTests {
             getAs("/api/cart", ALICE).andExpect(jsonPath("$.items[0].quantity").value(2));
         } finally {
             jdbc.execute("ALTER TABLE order_items DROP CONSTRAINT test_reject_order_items");
+        }
+    }
+
+    @Test
+    @DisplayName("An outbox write failure rolls back checkout")
+    void checkoutRollsBackWhenOutboxWriteFails() throws Exception {
+        add(ALICE, cedarId, 2).andExpect(status().isOk());
+        jdbc.execute("ALTER TABLE order_placed_outbox ADD CONSTRAINT test_reject_event CHECK (order_id < 0)");
+        try {
+            checkout(ALICE).andExpect(status().isConflict());
+            assertEquals(0, count("order_placed_outbox"));
+            assertEquals(0, count("orders"));
+            assertEquals(10, stock(cedarId));
+            getAs("/api/cart", ALICE).andExpect(jsonPath("$.items[0].quantity").value(2));
+        } finally {
+            jdbc.execute("ALTER TABLE order_placed_outbox DROP CONSTRAINT test_reject_event");
         }
     }
 

@@ -2,6 +2,7 @@ package com.perfumestore.service;
 
 import com.perfumestore.aop.LogStoreAction;
 import com.perfumestore.dao.CartRepository;
+import com.perfumestore.dao.OrderPlacedEventRepository;
 import com.perfumestore.dao.OrderRepository;
 import com.perfumestore.dao.ProductRepository;
 import com.perfumestore.dto.response.OrderResponse;
@@ -10,6 +11,7 @@ import com.perfumestore.entity.Cart;
 import com.perfumestore.entity.CartItem;
 import com.perfumestore.entity.Order;
 import com.perfumestore.entity.OrderItem;
+import com.perfumestore.entity.OrderPlacedEvent;
 import com.perfumestore.entity.Product;
 import com.perfumestore.exception.ApiException;
 import jakarta.persistence.EntityManager;
@@ -30,6 +32,7 @@ public class OrderServiceImpl implements OrderService {
     private final CartRepository cartRepository;
     private final ProductRepository productRepository;
     private final OrderRepository orderRepository;
+    private final OrderPlacedEventRepository orderPlacedEventRepository;
     private final DtoMapper dtoMapper;
     private final EntityManager entityManager;
 
@@ -37,12 +40,14 @@ public class OrderServiceImpl implements OrderService {
             CartRepository cartRepository,
             ProductRepository productRepository,
             OrderRepository orderRepository,
+            OrderPlacedEventRepository orderPlacedEventRepository,
             DtoMapper dtoMapper,
             EntityManager entityManager) {
 
         this.cartRepository = cartRepository;
         this.productRepository = productRepository;
         this.orderRepository = orderRepository;
+        this.orderPlacedEventRepository = orderPlacedEventRepository;
         this.dtoMapper = dtoMapper;
         this.entityManager = entityManager;
     }
@@ -120,6 +125,7 @@ public class OrderServiceImpl implements OrderService {
         order.setTotalAmount(totalAmount);
 
         orderRepository.saveAndFlush(order);
+        orderPlacedEventRepository.save(new OrderPlacedEvent(order));
 
         cart.getItems().clear();
         cartRepository.flush();
