@@ -4,6 +4,7 @@ import com.perfumestore.dao.OrderPlacedEventRepository;
 import com.perfumestore.entity.OrderPlacedEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.domain.PageRequest;
@@ -27,13 +28,22 @@ class OrderNotificationRelay {
     private final OrderPlacedEventRepository outbox;
     private final RestClient client;
 
+    @Autowired
     OrderNotificationRelay(OrderPlacedEventRepository outbox) {
+        this(outbox, createClient());
+    }
+
+    OrderNotificationRelay(OrderPlacedEventRepository outbox, RestClient client) {
         this.outbox = outbox;
+        this.client = client;
+    }
+
+    private static RestClient createClient() {
         var requestFactory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(2))
                 .build());
         requestFactory.setReadTimeout(Duration.ofSeconds(3));
-        this.client = RestClient.builder()
+        return RestClient.builder()
                 .baseUrl("http://127.0.0.1:8081")
                 .requestFactory(requestFactory)
                 .build();
