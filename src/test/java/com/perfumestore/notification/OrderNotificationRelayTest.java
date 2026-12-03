@@ -2,11 +2,9 @@ package com.perfumestore.notification;
 
 import com.perfumestore.dao.OrderPlacedEventRepository;
 import com.perfumestore.entity.OrderPlacedEvent;
+import feign.FeignException;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.client.RestClient;
+import org.springframework.http.ResponseEntity;
 
 import java.time.Instant;
 import java.util.List;
@@ -17,14 +15,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 
 class OrderNotificationRelayTest {
 
     @Test
-    void schedulesRetryAfterFailureAndMarksDeliveredAfterSuccess() {
+    void schedulesRetryAfterFailureAndMarksDeliveredAfterDuplicateAcknowledgment() {
         var outbox = mock(OrderPlacedEventRepository.class);
         var event = mock(OrderPlacedEvent.class);
 
@@ -35,19 +30,12 @@ class OrderNotificationRelayTest {
         // Return the event on both polls to simulate it becoming eligible again.
         when(outbox.findReady(any(), any())).thenReturn(List.of(event));
 
-        String baseUrl = "http://127.0.0.1:8081";
-        String eventUrl = baseUrl + "/internal/events/order-placed";
-        var builder = RestClient.builder().baseUrl(baseUrl);
-        var server = MockRestServiceServer.bindTo(builder).build();
+        var client = mock(NotificationClient.class);
+        when(client.sendOrderPlaced(any()))
+                .thenThrow(mock(FeignException.ServiceUnavailable.class))
+                .thenReturn(ResponseEntity.noContent().build());
 
-        server.expect(requestTo(eventUrl))
-                .andExpect(method(HttpMethod.POST))
-                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
-        server.expect(requestTo(eventUrl))
-                .andExpect(method(HttpMethod.POST))
-                .andRespond(withStatus(HttpStatus.CREATED));
-
-        var relay = new OrderNotificationRelay(outbox, builder.build());
+        var relay = new OrderNotificationRelay(outbox, client);
         relay.relayPendingEvents();
 
         verify(outbox).scheduleRetry(eq(3L), any(Instant.class));
@@ -57,6 +45,5 @@ class OrderNotificationRelayTest {
 
         verify(outbox).markDelivered(eq(3L), any(Instant.class));
         verify(outbox).scheduleRetry(eq(3L), any(Instant.class));
-        server.verify();
     }
 }
